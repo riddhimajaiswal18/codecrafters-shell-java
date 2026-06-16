@@ -18,32 +18,53 @@ public class Main {
         return null;
     }
 
-    // Helper method to parse arguments while respecting single quotes
+    // Enhanced helper method to parse arguments respecting single and double quotes
     private static List<String> parseArguments(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
         boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
+        boolean dynamicArgBuilder = false; // Tracks if we are currently building an argument token
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\'') {
-                // Toggle single quote state and don't add the quote character itself
-                inSingleQuotes = !inSingleQuotes;
-            } else if (c == ' ' && !inSingleQuotes) {
-                // If it's a space outside of quotes, finalize the current argument
-                if (currentArg.length() > 0) {
-                    args.add(currentArg.toString());
-                    currentArg.setLength(0);
+            if (inSingleQuotes) {
+                if (c == '\'') {
+                    inSingleQuotes = false; // Close single quote
+                } else {
+                    currentArg.append(c);
+                }
+            } else if (inDoubleQuotes) {
+                if (c == '"') {
+                    inDoubleQuotes = false; // Close double quote
+                } else {
+                    currentArg.append(c);
                 }
             } else {
-                // Add regular characters (including spaces inside quotes)
-                currentArg.append(c);
+                if (c == '\'') {
+                    inSingleQuotes = true;
+                    dynamicArgBuilder = true;
+                } else if (c == '"') {
+                    inDoubleQuotes = true;
+                    dynamicArgBuilder = true;
+                } else if (c == ' ') {
+                    // Space outside of quotes acts as a delimiter
+                    if (dynamicArgBuilder) {
+                        args.add(currentArg.toString());
+                        currentArg.setLength(0);
+                        dynamicArgBuilder = false;
+                    }
+                } else {
+                    // Regular character outside of any quotes
+                    currentArg.append(c);
+                    dynamicArgBuilder = true;
+                }
             }
         }
         
-        // Add the last argument if there is one
-        if (currentArg.length() > 0) {
+        // Add the final argument token if one was being built
+        if (dynamicArgBuilder) {
             args.add(currentArg.toString());
         }
 
@@ -66,7 +87,6 @@ public class Main {
                 break;
             }
 
-            // Parse the command line into distinct parts using our new helper method
             List<String> parsedTokens = parseArguments(input);
             if (parsedTokens.isEmpty()) continue;
             
@@ -77,7 +97,6 @@ public class Main {
             }
 
             else if (command.equals("echo")) {
-                // Join all parsed arguments with a single space
                 StringBuilder sb = new StringBuilder();
                 for (int i = 1; i < parsedTokens.size(); i++) {
                     sb.append(parsedTokens.get(i));
