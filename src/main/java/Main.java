@@ -105,22 +105,29 @@ public class Main {
             List<String> parsedTokens = parseArguments(input);
             if (parsedTokens.isEmpty()) continue;
 
-            // 1. Check for stdout redirection operators (> or 1>)
-            String outputFile = null;
+            // 1. Tracks paths for BOTH stdout and stderr redirections
+            String stdoutFile = null;
+            String stderrFile = null;
             int redirectIndex = -1;
             
             for (int i = 0; i < parsedTokens.size(); i++) {
                 String token = parsedTokens.get(i);
                 if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < parsedTokens.size()) {
-                        outputFile = parsedTokens.get(i + 1);
+                        stdoutFile = parsedTokens.get(i + 1);
+                        redirectIndex = i;
+                        break;
+                    }
+                } else if (token.equals("2>")) {
+                    if (i + 1 < parsedTokens.size()) {
+                        stderrFile = parsedTokens.get(i + 1);
                         redirectIndex = i;
                         break;
                     }
                 }
             }
 
-            // If redirection is present, separate the redirect info from the execution tokens
+            // Strip out the redirection operators from argument execution paths
             List<String> commandTokens = parsedTokens;
             if (redirectIndex != -1) {
                 commandTokens = parsedTokens.subList(0, redirectIndex);
@@ -129,17 +136,23 @@ public class Main {
             if (commandTokens.isEmpty()) continue;
             String command = commandTokens.get(0);
 
-            // Set up a helper structure to handle stdout for builtins seamlessly
+            // 2. Setup standard IO stream capturing proxies for Shell Builtins
             PrintStream originalOut = System.out;
+            PrintStream originalErr = System.err;
             PrintStream fileOut = null;
-            if (outputFile != null) {
-                File file = new File(outputFile);
-                // Ensure parent paths exist if targeting nested file environments
-                if (file.getParentFile() != null) {
-                    file.getParentFile().mkdirs();
-                }
+            PrintStream fileErr = null;
+
+            if (stdoutFile != null) {
+                File file = new File(stdoutFile);
+                if (file.getParentFile() != null) file.getParentFile().mkdirs();
                 fileOut = new PrintStream(file);
                 System.setOut(fileOut);
+            }
+            if (stderrFile != null) {
+                File file = new File(stderrFile);
+                if (file.getParentFile() != null) file.getParentFile().mkdirs();
+                fileErr = new PrintStream(file);
+                System.setErr(fileErr);
             }
 
             try {
@@ -217,13 +230,17 @@ public class Main {
                         ProcessBuilder pb = new ProcessBuilder(commandTokens);
                         pb.directory(new File(currentDirectory));
                         
-                        if (outputFile != null) {
-                            // Let the process write stdout directly to our target file
-                            pb.redirectOutput(new File(outputFile));
-                            // Redirect stderr directly back to terminal (as requested by instructions)
-                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        // 3. Handle explicit external output streams via ProcessBuilder routing rules
+                        if (stdoutFile != null) {
+                            pb.redirectOutput(new File(stdoutFile));
                         } else {
-                            pb.inheritIO();
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
+
+                        if (stderrFile != null) {
+                            pb.redirectError(new File(stderrFile));
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
 
                         Process process = pb.start();
@@ -233,11 +250,11 @@ public class Main {
                     }
                 }
             } finally {
-                // Always clean up streams and restore terminal visibility to standard out
-                if (fileOut != null) {
-                    fileOut.close();
-                }
+                // 4. Always restore default stream configuration contexts inside finally clauses
+                if (fileOut != null) fileOut.close();
+                if (fileErr != null) fileErr.close();
                 System.setOut(originalOut);
+                System.setErr(originalErr);
             }
         }
 
