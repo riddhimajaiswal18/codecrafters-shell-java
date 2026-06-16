@@ -2,14 +2,16 @@ import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        // 1. Display the prompt (Keep this from the previous stage)
-        System.out.print("$ ");
+        Scanner scanner = new Scanner(System.in);
 
-        // 2. Read the user's input
-        Scanner sc = new Scanner(System.in);
-        String input = sc.nextLine();
+        // This loop will run indefinitely (the "Loop" part of REPL)
+        while (true) {
+            // 1. Read: Display the prompt and wait for input
+            System.out.print("$ ");
+            String input = scanner.nextLine();
 
-        // 3. Print the "command not found" error message
-        System.out.println(input + ": command not found");
+            // 2. Eval & Print: For now, we treat everything as an invalid command
+            System.out.println(input + ": command not found");
+        }
     }
 }
