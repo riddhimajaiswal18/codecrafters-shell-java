@@ -6,7 +6,6 @@ import java.nio.file.Paths;
 import java.util.*;
 
 public class Main {
-    // Structural wrapper class to encapsulate background tracking variables
     private static class Job {
         int jobNumber;
         Process process;
@@ -20,10 +19,8 @@ public class Main {
     }
 
     private static int jobCounter = 0;
-    // Map to maintain tracking orders across alive background processes
     private static final Map<Integer, Job> activeJobs = new LinkedHashMap<>();
 
-    // Periodically filters out dead jobs from our active memory tracker
     private static void reapJobs() {
         activeJobs.entrySet().removeIf(entry -> !entry.getValue().process.isAlive());
     }
@@ -114,7 +111,6 @@ public class Main {
         String currentDirectory = System.getProperty("user.dir");
 
         while (true) {
-            // Clean up any finished background tasks before generating the prompt layout
             reapJobs();
 
             System.out.print("$ ");
@@ -249,10 +245,10 @@ public class Main {
                     }
                 }
 
-                // 1. Implementation of jobs builtin to print currently running tracked tasks
+                // Fix: Updated formatting alignment to match Bash expectations exactly
                 else if (command.equals("jobs")) {
                     for (Job job : activeJobs.values()) {
-                        System.out.println("[" + job.jobNumber + "] Running " + job.commandString);
+                        System.out.printf("[%d]+  Running                 %s%n", job.jobNumber, job.commandString);
                     }
                 }
 
@@ -322,7 +318,6 @@ public class Main {
                             long pid = process.pid();
                             originalOut.println("[" + jobCounter + "] " + pid);
                             
-                            // 2. Format the exact user execution parameters back into a flat command string
                             String fullCommandStr = String.join(" ", commandTokens) + " &";
                             activeJobs.put(jobCounter, new Job(jobCounter, process, fullCommandStr));
                         } else {
