@@ -8,13 +8,19 @@ public class Main {
             System.out.print("$ ");
             String input = scanner.nextLine();
 
-            // Check if the user wants to exit the shell
             if (input.equals("exit")) {
-                break; // This exits the while loop and terminates the program
+                break;
+            } 
+            // 1. Check if the input starts with the echo command
+            else if (input.startsWith("echo ")) {
+                // 2. Extract everything after "echo " (which is 5 characters long)
+                String message = input.substring(5);
+                System.out.println(message);
+            } 
+            // 3. Fallback to command not found
+            else {
+                System.out.println(input + ": command not found");
             }
-
-            // If it's not "exit", treat it as an invalid command
-            System.out.println(input + ": command not found");
         }
     }
 }
