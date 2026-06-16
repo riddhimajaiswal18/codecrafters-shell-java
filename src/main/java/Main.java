@@ -1,4 +1,5 @@
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -105,16 +106,26 @@ public class Main {
             List<String> parsedTokens = parseArguments(input);
             if (parsedTokens.isEmpty()) continue;
 
-            // 1. Tracks paths for BOTH stdout and stderr redirections
             String stdoutFile = null;
             String stderrFile = null;
+            boolean appendStdout = false; // Flag to check if we should append vs overwrite
             int redirectIndex = -1;
             
             for (int i = 0; i < parsedTokens.size(); i++) {
                 String token = parsedTokens.get(i);
-                if (token.equals(">") || token.equals("1>")) {
+                
+                // 1. Scan for append operators (>> or 1>>)
+                if (token.equals(">>") || token.equals("1>>")) {
                     if (i + 1 < parsedTokens.size()) {
                         stdoutFile = parsedTokens.get(i + 1);
+                        appendStdout = true;
+                        redirectIndex = i;
+                        break;
+                    }
+                } else if (token.equals(">") || token.equals("1>")) {
+                    if (i + 1 < parsedTokens.size()) {
+                        stdoutFile = parsedTokens.get(i + 1);
+                        appendStdout = false;
                         redirectIndex = i;
                         break;
                     }
@@ -127,7 +138,6 @@ public class Main {
                 }
             }
 
-            // Strip out the redirection operators from argument execution paths
             List<String> commandTokens = parsedTokens;
             if (redirectIndex != -1) {
                 commandTokens = parsedTokens.subList(0, redirectIndex);
@@ -136,7 +146,6 @@ public class Main {
             if (commandTokens.isEmpty()) continue;
             String command = commandTokens.get(0);
 
-            // 2. Setup standard IO stream capturing proxies for Shell Builtins
             PrintStream originalOut = System.out;
             PrintStream originalErr = System.err;
             PrintStream fileOut = null;
@@ -145,7 +154,9 @@ public class Main {
             if (stdoutFile != null) {
                 File file = new File(stdoutFile);
                 if (file.getParentFile() != null) file.getParentFile().mkdirs();
-                fileOut = new PrintStream(file);
+                
+                // 2. Open file stream in append mode if the append operator was used
+                fileOut = new PrintStream(new FileOutputStream(file, appendStdout));
                 System.setOut(fileOut);
             }
             if (stderrFile != null) {
@@ -230,9 +241,13 @@ public class Main {
                         ProcessBuilder pb = new ProcessBuilder(commandTokens);
                         pb.directory(new File(currentDirectory));
                         
-                        // 3. Handle explicit external output streams via ProcessBuilder routing rules
                         if (stdoutFile != null) {
-                            pb.redirectOutput(new File(stdoutFile));
+                            // 3. Set ProcessBuilder up for append mode if flag is true
+                            if (appendStdout) {
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(stdoutFile)));
+                            } else {
+                                pb.redirectOutput(new File(stdoutFile));
+                            }
                         } else {
                             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
@@ -250,7 +265,6 @@ public class Main {
                     }
                 }
             } finally {
-                // 4. Always restore default stream configuration contexts inside finally clauses
                 if (fileOut != null) fileOut.close();
                 if (fileErr != null) fileErr.close();
                 System.setOut(originalOut);
