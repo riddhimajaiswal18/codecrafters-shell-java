@@ -6,8 +6,27 @@ import java.nio.file.Paths;
 import java.util.*;
 
 public class Main {
-    // Keep track of active background job count to assign unique job numbers
+    // Structural wrapper class to encapsulate background tracking variables
+    private static class Job {
+        int jobNumber;
+        Process process;
+        String commandString;
+
+        Job(int jobNumber, Process process, String commandString) {
+            this.jobNumber = jobNumber;
+            this.process = process;
+            this.commandString = commandString;
+        }
+    }
+
     private static int jobCounter = 0;
+    // Map to maintain tracking orders across alive background processes
+    private static final Map<Integer, Job> activeJobs = new LinkedHashMap<>();
+
+    // Periodically filters out dead jobs from our active memory tracker
+    private static void reapJobs() {
+        activeJobs.entrySet().removeIf(entry -> !entry.getValue().process.isAlive());
+    }
 
     public static File findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
@@ -95,6 +114,9 @@ public class Main {
         String currentDirectory = System.getProperty("user.dir");
 
         while (true) {
+            // Clean up any finished background tasks before generating the prompt layout
+            reapJobs();
+
             System.out.print("$ ");
 
             String input = scanner.nextLine().trim();
@@ -109,7 +131,6 @@ public class Main {
             List<String> parsedTokens = parseArguments(input);
             if (parsedTokens.isEmpty()) continue;
 
-            // 1. Check for background job execution operator (&)
             boolean isBackgroundJob = false;
             String lastToken = parsedTokens.get(parsedTokens.size() - 1);
             if (lastToken.equals("&")) {
@@ -228,8 +249,11 @@ public class Main {
                     }
                 }
 
+                // 1. Implementation of jobs builtin to print currently running tracked tasks
                 else if (command.equals("jobs")) {
-                    // Left blank for now
+                    for (Job job : activeJobs.values()) {
+                        System.out.println("[" + job.jobNumber + "] Running " + job.commandString);
+                    }
                 }
 
                 else if (command.equals("type")) {
@@ -293,13 +317,14 @@ public class Main {
 
                         Process process = pb.start();
 
-                        // 2. If it's a background job, print the info line right away
                         if (isBackgroundJob) {
                             jobCounter++;
                             long pid = process.pid();
-                            // We use originalOut here to ensure this log hits the terminal console
-                            // even if the background command itself had stdout redirected to a file.
                             originalOut.println("[" + jobCounter + "] " + pid);
+                            
+                            // 2. Format the exact user execution parameters back into a flat command string
+                            String fullCommandStr = String.join(" ", commandTokens) + " &";
+                            activeJobs.put(jobCounter, new Job(jobCounter, process, fullCommandStr));
                         } else {
                             process.waitFor();
                         }
@@ -307,8 +332,6 @@ public class Main {
                         System.err.println(command + ": command not found");
                     }
                 }
-            } catch (Exception e) {
-                System.err.println("Error occurred while executing command: " + e.getMessage());
             } finally {
                 if (fileOut != null) fileOut.close();
                 if (fileErr != null) fileErr.close();
