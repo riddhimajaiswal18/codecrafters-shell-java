@@ -18,13 +18,13 @@ public class Main {
         return null;
     }
 
-    // Enhanced helper method to parse arguments, respecting quotes and backslash escapes
+    // Argument state-machine parser handles conditional backslash escaping inside double quotes
     private static List<String> parseArguments(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
-        boolean dynamicArgBuilder = false; // Tracks if we are currently building an argument token
+        boolean dynamicArgBuilder = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
@@ -38,16 +38,27 @@ public class Main {
             } else if (inDoubleQuotes) {
                 if (c == '"') {
                     inDoubleQuotes = false; // Close double quote
+                } else if (c == '\\') {
+                    // 1. Backslash inside double quotes conditionally escapes
+                    if (i + 1 < input.length()) {
+                        char nextChar = input.charAt(i + 1);
+                        if (nextChar == '"' || nextChar == '\\' || nextChar == '$' || nextChar == '`') {
+                            currentArg.append(nextChar); // Append the escaped character
+                            i++; // Skip the escaped character
+                        } else {
+                            currentArg.append(c); // Treat backslash as a literal '\'
+                        }
+                    } else {
+                        currentArg.append(c);
+                    }
                 } else {
                     currentArg.append(c);
                 }
             } else {
-                // Handle backslash escape outside of quotes
                 if (c == '\\') {
-                    // Check if there's a character following the backslash to escape
                     if (i + 1 < input.length()) {
-                        i++; // Skip ahead to the next character
-                        currentArg.append(input.charAt(i)); // Append it literally
+                        i++; 
+                        currentArg.append(input.charAt(i)); 
                         dynamicArgBuilder = true;
                     }
                 } else if (c == '\'') {
@@ -57,22 +68,19 @@ public class Main {
                     inDoubleQuotes = true;
                     dynamicArgBuilder = true;
                 } else if (c == ' ') {
-                    // Space outside of quotes acts as a delimiter
                     if (dynamicArgBuilder) {
                         args.add(currentArg.toString());
                         currentArg.setLength(0);
                         dynamicArgBuilder = false;
                     }
                 } else {
-                    // Regular character outside of any quotes
                     currentArg.append(c);
                     dynamicArgBuilder = true;
                 }
             }
         }
         
-        // Add the final argument token if one was being built
-        if (dynamicArgBuilder) {
+        if (dynamicArgBuilder || inSingleQuotes || inDoubleQuotes) {
             args.add(currentArg.toString());
         }
 
