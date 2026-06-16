@@ -21,6 +21,39 @@ public class Main {
     private static int jobCounter = 0;
     private static final Map<Integer, Job> activeJobs = new LinkedHashMap<>();
 
+    // 1. Re-introduced pre-prompt reaping to track and report finished jobs automatically
+    private static void reapJobs(PrintStream originalOut) {
+        if (activeJobs.isEmpty()) return;
+
+        List<Integer> keys = new ArrayList<>(activeJobs.keySet());
+        int currentJobId = keys.isEmpty() ? -1 : keys.get(keys.size() - 1);
+        int previousJobId = keys.size() < 2 ? -1 : keys.get(keys.size() - 2);
+
+        Iterator<Map.Entry<Integer, Job>> iterator = activeJobs.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Integer, Job> entry = iterator.next();
+            Job job = entry.getValue();
+
+            if (!job.process.isAlive()) {
+                char marker = ' ';
+                if (job.jobNumber == currentJobId) {
+                    marker = '+';
+                } else if (job.jobNumber == previousJobId) {
+                    marker = '-';
+                }
+
+                String finishedCmd = job.commandString;
+                if (finishedCmd.endsWith(" &")) {
+                    finishedCmd = finishedCmd.substring(0, finishedCmd.length() - 2);
+                }
+                
+                // Write directly to the original terminal output
+                originalOut.printf("[%d]%c  Done                 %s%n", job.jobNumber, marker, finishedCmd);
+                iterator.remove();
+            }
+        }
+    }
+
     public static File findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
@@ -109,6 +142,9 @@ public class Main {
         PrintStream originalErr = System.err;
 
         while (true) {
+            // 2. Scan and report completed background jobs directly to screen before printing the prompt
+            reapJobs(originalOut);
+
             System.out.print("$ ");
 
             String input = scanner.nextLine().trim();
@@ -239,38 +275,20 @@ public class Main {
                     }
                 }
 
-                // Fix: Custom tracking and formatting rules applied inside the jobs branch
+                // 3. Keep the manual jobs builtin intact for displaying active, running tasks
                 else if (command.equals("jobs")) {
                     List<Integer> keys = new ArrayList<>(activeJobs.keySet());
                     int currentJobId = keys.isEmpty() ? -1 : keys.get(keys.size() - 1);
                     int previousJobId = keys.size() < 2 ? -1 : keys.get(keys.size() - 2);
 
-                    Iterator<Map.Entry<Integer, Job>> iterator = activeJobs.entrySet().iterator();
-                    while (iterator.hasNext()) {
-                        Map.Entry<Integer, Job> entry = iterator.next();
-                        Job job = entry.getValue();
-
+                    for (Job job : activeJobs.values()) {
                         char marker = ' ';
                         if (job.jobNumber == currentJobId) {
                             marker = '+';
                         } else if (job.jobNumber == previousJobId) {
                             marker = '-';
                         }
-
-                        if (!job.process.isAlive()) {
-                            // Strip out the trailing " &" when printing a completed job
-                            String finishedCmd = job.commandString;
-                            if (finishedCmd.endsWith(" &")) {
-                                finishedCmd = finishedCmd.substring(0, finishedCmd.length() - 2);
-                            }
-                            
-                            // 17 spaces match between "Done" and the command
-                            System.out.printf("[%d]%c  Done                 %s%n", job.jobNumber, marker, finishedCmd);
-                            iterator.remove();
-                        } else {
-                            // Keep 17 spaces and trailing ampersand for running processes
-                            System.out.printf("[%d]%c  Running                 %s%n", job.jobNumber, marker, job.commandString);
-                        }
+                        System.out.printf("[%d]%c  Running                 %s%n", job.jobNumber, marker, job.commandString);
                     }
                 }
 
