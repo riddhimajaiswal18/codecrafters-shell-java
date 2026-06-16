@@ -21,34 +21,6 @@ public class Main {
     private static int jobCounter = 0;
     private static final Map<Integer, Job> activeJobs = new LinkedHashMap<>();
 
-    // 1. Updated reaping logic to print completion status before discarding the job metadata
-    private static void reapJobs(PrintStream originalOut) {
-        if (activeJobs.isEmpty()) return;
-
-        List<Integer> keys = new ArrayList<>(activeJobs.keySet());
-        int currentJobId = keys.isEmpty() ? -1 : keys.get(keys.size() - 1);
-        int previousJobId = keys.size() < 2 ? -1 : keys.get(keys.size() - 2);
-
-        Iterator<Map.Entry<Integer, Job>> iterator = activeJobs.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<Integer, Job> entry = iterator.next();
-            Job job = entry.getValue();
-
-            if (!job.process.isAlive()) {
-                char marker = ' ';
-                if (job.jobNumber == currentJobId) {
-                    marker = '+';
-                } else if (job.jobNumber == previousJobId) {
-                    marker = '-';
-                }
-                
-                // Print the 'Done' notification matching classic Bash layout spacing rules
-                originalOut.printf("[%d]%c  Done                    %s%n", job.jobNumber, marker, job.commandString);
-                iterator.remove();
-            }
-        }
-    }
-
     public static File findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
@@ -137,9 +109,6 @@ public class Main {
         PrintStream originalErr = System.err;
 
         while (true) {
-            // 2. Pass original out context down to ensure notifications bypass file redirections
-            reapJobs(originalOut);
-
             System.out.print("$ ");
 
             String input = scanner.nextLine().trim();
@@ -270,19 +239,32 @@ public class Main {
                     }
                 }
 
+                // 1. Modified 'jobs' execution to handle on-demand reaping layout checks
                 else if (command.equals("jobs")) {
                     List<Integer> keys = new ArrayList<>(activeJobs.keySet());
                     int currentJobId = keys.isEmpty() ? -1 : keys.get(keys.size() - 1);
                     int previousJobId = keys.size() < 2 ? -1 : keys.get(keys.size() - 2);
 
-                    for (Job job : activeJobs.values()) {
+                    Iterator<Map.Entry<Integer, Job>> iterator = activeJobs.entrySet().iterator();
+                    while (iterator.hasNext()) {
+                        Map.Entry<Integer, Job> entry = iterator.next();
+                        Job job = entry.getValue();
+
                         char marker = ' ';
                         if (job.jobNumber == currentJobId) {
                             marker = '+';
                         } else if (job.jobNumber == previousJobId) {
                             marker = '-';
                         }
-                        System.out.printf("[%d]%c  Running                 %s%n", job.jobNumber, marker, job.commandString);
+
+                        if (!job.process.isAlive()) {
+                            // If the process has finished, report it as 'Done' and clean it up
+                            System.out.printf("[%d]%c  Done                    %s%n", job.jobNumber, marker, job.commandString);
+                            iterator.remove();
+                        } else {
+                            // Otherwise, print the usual 'Running' status line
+                            System.out.printf("[%d]%c  Running                 %s%n", job.jobNumber, marker, job.commandString);
+                        }
                     }
                 }
 
