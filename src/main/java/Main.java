@@ -106,10 +106,21 @@ public class Main {
             List<String> parsedTokens = parseArguments(input);
             if (parsedTokens.isEmpty()) continue;
 
+            // 1. Scan for background job execution flags (&)
+            boolean isBackgroundJob = false;
+            String lastToken = parsedTokens.get(parsedTokens.size() - 1);
+            if (lastToken.equals("&")) {
+                isBackgroundJob = true;
+                // Pop the ampersand token off the executable argument stack
+                parsedTokens.remove(parsedTokens.size() - 1);
+            }
+
+            if (parsedTokens.isEmpty()) continue;
+
             String stdoutFile = null;
             String stderrFile = null;
             boolean appendStdout = false;
-            boolean appendStderr = false; // Flag to track if we should append to stderr
+            boolean appendStderr = false;
             int redirectIndex = -1;
             
             for (int i = 0; i < parsedTokens.size(); i++) {
@@ -129,7 +140,7 @@ public class Main {
                         redirectIndex = i;
                         break;
                     }
-                } else if (token.equals("2>>")) { // 1. Scan for append stderr operator
+                } else if (token.equals("2>>")) {
                     if (i + 1 < parsedTokens.size()) {
                         stderrFile = parsedTokens.get(i + 1);
                         appendStderr = true;
@@ -168,8 +179,6 @@ public class Main {
             if (stderrFile != null) {
                 File file = new File(stderrFile);
                 if (file.getParentFile() != null) file.getParentFile().mkdirs();
-                
-                // 2. Open stderr stream context with append state configuration tracking
                 fileErr = new PrintStream(new FileOutputStream(file, appendStderr));
                 System.setErr(fileErr);
             }
@@ -217,6 +226,10 @@ public class Main {
                     }
                 }
 
+                else if (command.equals("jobs")) {
+                    // Left blank for now as requested by previous stage criteria
+                }
+
                 else if (command.equals("type")) {
                     if (commandTokens.size() < 2) {
                         System.out.println("type: missing operand");
@@ -228,7 +241,8 @@ public class Main {
                             || commandToCheck.equals("exit")
                             || commandToCheck.equals("type")
                             || commandToCheck.equals("pwd")
-                            || commandToCheck.equals("cd")) {
+                            || commandToCheck.equals("cd")
+                            || commandToCheck.equals("jobs")) {
 
                         System.out.println(commandToCheck + " is a shell builtin");
 
@@ -260,7 +274,6 @@ public class Main {
                         }
 
                         if (stderrFile != null) {
-                            // 3. Setup ProcessBuilder stderr stream configuration for append mode mapping
                             if (appendStderr) {
                                 pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(stderrFile)));
                             } else {
@@ -270,8 +283,21 @@ public class Main {
                             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
 
+                        // 2. Handle standard input inheritance rules for jobs
+                        if (isBackgroundJob) {
+                            // Don't bind keyboard terminal context to background routines
+                            pb.redirectInput(ProcessBuilder.Redirect.PIPE);
+                        } else {
+                            pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                        }
+
                         Process process = pb.start();
-                        process.waitFor();
+
+                        // 3. Conditional Thread Blocking
+                        if (!isBackgroundJob) {
+                            process.waitFor(); // Foreground blocks until completion
+                        }
+                        // Background job drops through immediately without waiting!
                     } else {
                         System.err.println(command + ": command not found");
                     }
