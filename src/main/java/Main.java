@@ -18,7 +18,7 @@ public class Main {
         return null;
     }
 
-    // Enhanced helper method to parse arguments respecting single and double quotes
+    // Enhanced helper method to parse arguments, respecting quotes and backslash escapes
     private static List<String> parseArguments(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
@@ -42,7 +42,15 @@ public class Main {
                     currentArg.append(c);
                 }
             } else {
-                if (c == '\'') {
+                // Handle backslash escape outside of quotes
+                if (c == '\\') {
+                    // Check if there's a character following the backslash to escape
+                    if (i + 1 < input.length()) {
+                        i++; // Skip ahead to the next character
+                        currentArg.append(input.charAt(i)); // Append it literally
+                        dynamicArgBuilder = true;
+                    }
+                } else if (c == '\'') {
                     inSingleQuotes = true;
                     dynamicArgBuilder = true;
                 } else if (c == '"') {
