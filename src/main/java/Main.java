@@ -108,13 +108,13 @@ public class Main {
 
             String stdoutFile = null;
             String stderrFile = null;
-            boolean appendStdout = false; // Flag to check if we should append vs overwrite
+            boolean appendStdout = false;
+            boolean appendStderr = false; // Flag to track if we should append to stderr
             int redirectIndex = -1;
             
             for (int i = 0; i < parsedTokens.size(); i++) {
                 String token = parsedTokens.get(i);
                 
-                // 1. Scan for append operators (>> or 1>>)
                 if (token.equals(">>") || token.equals("1>>")) {
                     if (i + 1 < parsedTokens.size()) {
                         stdoutFile = parsedTokens.get(i + 1);
@@ -129,9 +129,17 @@ public class Main {
                         redirectIndex = i;
                         break;
                     }
+                } else if (token.equals("2>>")) { // 1. Scan for append stderr operator
+                    if (i + 1 < parsedTokens.size()) {
+                        stderrFile = parsedTokens.get(i + 1);
+                        appendStderr = true;
+                        redirectIndex = i;
+                        break;
+                    }
                 } else if (token.equals("2>")) {
                     if (i + 1 < parsedTokens.size()) {
                         stderrFile = parsedTokens.get(i + 1);
+                        appendStderr = false;
                         redirectIndex = i;
                         break;
                     }
@@ -154,15 +162,15 @@ public class Main {
             if (stdoutFile != null) {
                 File file = new File(stdoutFile);
                 if (file.getParentFile() != null) file.getParentFile().mkdirs();
-                
-                // 2. Open file stream in append mode if the append operator was used
                 fileOut = new PrintStream(new FileOutputStream(file, appendStdout));
                 System.setOut(fileOut);
             }
             if (stderrFile != null) {
                 File file = new File(stderrFile);
                 if (file.getParentFile() != null) file.getParentFile().mkdirs();
-                fileErr = new PrintStream(file);
+                
+                // 2. Open stderr stream context with append state configuration tracking
+                fileErr = new PrintStream(new FileOutputStream(file, appendStderr));
                 System.setErr(fileErr);
             }
 
@@ -242,7 +250,6 @@ public class Main {
                         pb.directory(new File(currentDirectory));
                         
                         if (stdoutFile != null) {
-                            // 3. Set ProcessBuilder up for append mode if flag is true
                             if (appendStdout) {
                                 pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(stdoutFile)));
                             } else {
@@ -253,7 +260,12 @@ public class Main {
                         }
 
                         if (stderrFile != null) {
-                            pb.redirectError(new File(stderrFile));
+                            // 3. Setup ProcessBuilder stderr stream configuration for append mode mapping
+                            if (appendStderr) {
+                                pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(stderrFile)));
+                            } else {
+                                pb.redirectError(new File(stderrFile));
+                            }
                         } else {
                             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
