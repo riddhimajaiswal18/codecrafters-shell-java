@@ -239,7 +239,7 @@ public class Main {
                     }
                 }
 
-                // 1. Modified 'jobs' execution to handle on-demand reaping layout checks
+                // Fix: Custom tracking and formatting rules applied inside the jobs branch
                 else if (command.equals("jobs")) {
                     List<Integer> keys = new ArrayList<>(activeJobs.keySet());
                     int currentJobId = keys.isEmpty() ? -1 : keys.get(keys.size() - 1);
@@ -258,11 +258,17 @@ public class Main {
                         }
 
                         if (!job.process.isAlive()) {
-                            // If the process has finished, report it as 'Done' and clean it up
-                            System.out.printf("[%d]%c  Done                    %s%n", job.jobNumber, marker, job.commandString);
+                            // Strip out the trailing " &" when printing a completed job
+                            String finishedCmd = job.commandString;
+                            if (finishedCmd.endsWith(" &")) {
+                                finishedCmd = finishedCmd.substring(0, finishedCmd.length() - 2);
+                            }
+                            
+                            // 17 spaces match between "Done" and the command
+                            System.out.printf("[%d]%c  Done                 %s%n", job.jobNumber, marker, finishedCmd);
                             iterator.remove();
                         } else {
-                            // Otherwise, print the usual 'Running' status line
+                            // Keep 17 spaces and trailing ampersand for running processes
                             System.out.printf("[%d]%c  Running                 %s%n", job.jobNumber, marker, job.commandString);
                         }
                     }
