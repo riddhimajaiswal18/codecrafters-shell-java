@@ -21,7 +21,7 @@ public class Main {
     private static int jobCounter = 0;
     private static final Map<Integer, Job> activeJobs = new LinkedHashMap<>();
 
-    // 1. Re-introduced pre-prompt reaping to track and report finished jobs automatically
+    // Reaps dead background jobs, logs them to the screen, and cleans them from tracking memory
     private static void reapJobs(PrintStream originalOut) {
         if (activeJobs.isEmpty()) return;
 
@@ -47,7 +47,6 @@ public class Main {
                     finishedCmd = finishedCmd.substring(0, finishedCmd.length() - 2);
                 }
                 
-                // Write directly to the original terminal output
                 originalOut.printf("[%d]%c  Done                 %s%n", job.jobNumber, marker, finishedCmd);
                 iterator.remove();
             }
@@ -142,7 +141,6 @@ public class Main {
         PrintStream originalErr = System.err;
 
         while (true) {
-            // 2. Scan and report completed background jobs directly to screen before printing the prompt
             reapJobs(originalOut);
 
             System.out.print("$ ");
@@ -275,8 +273,10 @@ public class Main {
                     }
                 }
 
-                // 3. Keep the manual jobs builtin intact for displaying active, running tasks
+                // Fix: Force a clean reap scan to output completed jobs first, then list the remaining tasks
                 else if (command.equals("jobs")) {
+                    reapJobs(originalOut);
+
                     List<Integer> keys = new ArrayList<>(activeJobs.keySet());
                     int currentJobId = keys.isEmpty() ? -1 : keys.get(keys.size() - 1);
                     int previousJobId = keys.size() < 2 ? -1 : keys.get(keys.size() - 2);
