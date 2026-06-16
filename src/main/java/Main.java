@@ -6,6 +6,9 @@ import java.nio.file.Paths;
 import java.util.*;
 
 public class Main {
+    // Keep track of active background job count to assign unique job numbers
+    private static int jobCounter = 0;
+
     public static File findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
@@ -106,12 +109,11 @@ public class Main {
             List<String> parsedTokens = parseArguments(input);
             if (parsedTokens.isEmpty()) continue;
 
-            // 1. Scan for background job execution flags (&)
+            // 1. Check for background job execution operator (&)
             boolean isBackgroundJob = false;
             String lastToken = parsedTokens.get(parsedTokens.size() - 1);
             if (lastToken.equals("&")) {
                 isBackgroundJob = true;
-                // Pop the ampersand token off the executable argument stack
                 parsedTokens.remove(parsedTokens.size() - 1);
             }
 
@@ -227,7 +229,7 @@ public class Main {
                 }
 
                 else if (command.equals("jobs")) {
-                    // Left blank for now as requested by previous stage criteria
+                    // Left blank for now
                 }
 
                 else if (command.equals("type")) {
@@ -283,9 +285,7 @@ public class Main {
                             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
 
-                        // 2. Handle standard input inheritance rules for jobs
                         if (isBackgroundJob) {
-                            // Don't bind keyboard terminal context to background routines
                             pb.redirectInput(ProcessBuilder.Redirect.PIPE);
                         } else {
                             pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
@@ -293,15 +293,22 @@ public class Main {
 
                         Process process = pb.start();
 
-                        // 3. Conditional Thread Blocking
-                        if (!isBackgroundJob) {
-                            process.waitFor(); // Foreground blocks until completion
+                        // 2. If it's a background job, print the info line right away
+                        if (isBackgroundJob) {
+                            jobCounter++;
+                            long pid = process.pid();
+                            // We use originalOut here to ensure this log hits the terminal console
+                            // even if the background command itself had stdout redirected to a file.
+                            originalOut.println("[" + jobCounter + "] " + pid);
+                        } else {
+                            process.waitFor();
                         }
-                        // Background job drops through immediately without waiting!
                     } else {
                         System.err.println(command + ": command not found");
                     }
                 }
+            } catch (Exception e) {
+                System.err.println("Error occurred while executing command: " + e.getMessage());
             } finally {
                 if (fileOut != null) fileOut.close();
                 if (fileErr != null) fileErr.close();
@@ -309,7 +316,5 @@ public class Main {
                 System.setErr(originalErr);
             }
         }
-
-        scanner.close();
     }
 }
