@@ -42,19 +42,26 @@ public class Main {
                 System.out.println(input.substring(5));
             }
 
-            // Updated cd logic to support relative paths
+            // Updated cd logic to support Home directory (~)
             else if (input.startsWith("cd ")) {
                 String targetPath = input.substring(3).trim();
                 Path newPath;
 
-                // If it's an absolute path, parse it directly. Otherwise, resolve it against our current location.
-                if (targetPath.startsWith("/")) {
+                // 1. Check if the user is using the tilde (~) home shortcut
+                if (targetPath.equals("~")) {
+                    targetPath = System.getenv("HOME");
+                    newPath = Paths.get(targetPath);
+                } else if (targetPath.startsWith("~/")) {
+                    String homeDir = System.getenv("HOME");
+                    // Replace the leading "~/" with the actual home directory path
+                    targetPath = homeDir + targetPath.substring(1);
+                    newPath = Paths.get(targetPath);
+                } else if (targetPath.startsWith("/")) {
                     newPath = Paths.get(targetPath);
                 } else {
                     newPath = Paths.get(currentDirectory).resolve(targetPath);
                 }
 
-                // Clean up any '.' or '..' references in the path safely
                 newPath = newPath.normalize();
                 File targetDir = newPath.toFile();
 
