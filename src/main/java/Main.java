@@ -18,6 +18,38 @@ public class Main {
         return null;
     }
 
+    // Helper method to parse arguments while respecting single quotes
+    private static List<String> parseArguments(String input) {
+        List<String> args = new ArrayList<>();
+        StringBuilder currentArg = new StringBuilder();
+        boolean inSingleQuotes = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                // Toggle single quote state and don't add the quote character itself
+                inSingleQuotes = !inSingleQuotes;
+            } else if (c == ' ' && !inSingleQuotes) {
+                // If it's a space outside of quotes, finalize the current argument
+                if (currentArg.length() > 0) {
+                    args.add(currentArg.toString());
+                    currentArg.setLength(0);
+                }
+            } else {
+                // Add regular characters (including spaces inside quotes)
+                currentArg.append(c);
+            }
+        }
+        
+        // Add the last argument if there is one
+        if (currentArg.length() > 0) {
+            args.add(currentArg.toString());
+        }
+
+        return args;
+    }
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         String currentDirectory = System.getProperty("user.dir");
@@ -34,26 +66,37 @@ public class Main {
                 break;
             }
 
-            else if (input.equals("pwd")) {
+            // Parse the command line into distinct parts using our new helper method
+            List<String> parsedTokens = parseArguments(input);
+            if (parsedTokens.isEmpty()) continue;
+            
+            String command = parsedTokens.get(0);
+
+            if (command.equals("pwd")) {
                 System.out.println(currentDirectory);
             }
 
-            else if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
+            else if (command.equals("echo")) {
+                // Join all parsed arguments with a single space
+                StringBuilder sb = new StringBuilder();
+                for (int i = 1; i < parsedTokens.size(); i++) {
+                    sb.append(parsedTokens.get(i));
+                    if (i < parsedTokens.size() - 1) {
+                        sb.append(" ");
+                    }
+                }
+                System.out.println(sb.toString());
             }
 
-            // Updated cd logic to support Home directory (~)
-            else if (input.startsWith("cd ")) {
-                String targetPath = input.substring(3).trim();
+            else if (command.equals("cd")) {
+                String targetPath = parsedTokens.size() > 1 ? parsedTokens.get(1) : "~";
                 Path newPath;
 
-                // 1. Check if the user is using the tilde (~) home shortcut
                 if (targetPath.equals("~")) {
-                    targetPath = System.getenv("HOME");
-                    newPath = Paths.get(targetPath);
+                    String homeDir = System.getenv("HOME");
+                    newPath = Paths.get(homeDir);
                 } else if (targetPath.startsWith("~/")) {
                     String homeDir = System.getenv("HOME");
-                    // Replace the leading "~/" with the actual home directory path
                     targetPath = homeDir + targetPath.substring(1);
                     newPath = Paths.get(targetPath);
                 } else if (targetPath.startsWith("/")) {
@@ -72,34 +115,37 @@ public class Main {
                 }
             }
 
-            else if (input.startsWith("type ")) {
-                String command = input.substring(5).trim();
+            else if (command.equals("type")) {
+                if (parsedTokens.size() < 2) {
+                    System.out.println("type: missing operand");
+                    continue;
+                }
+                String commandToCheck = parsedTokens.get(1);
 
-                if (command.equals("echo")
-                        || command.equals("exit")
-                        || command.equals("type")
-                        || command.equals("pwd")
-                        || command.equals("cd")) {
+                if (commandToCheck.equals("echo")
+                        || commandToCheck.equals("exit")
+                        || commandToCheck.equals("type")
+                        || commandToCheck.equals("pwd")
+                        || commandToCheck.equals("cd")) {
 
-                    System.out.println(command + " is a shell builtin");
+                    System.out.println(commandToCheck + " is a shell builtin");
 
                 } else {
-                    File executable = findExecutable(command);
+                    File executable = findExecutable(commandToCheck);
 
                     if (executable != null) {
-                        System.out.println(command + " is " + executable.getAbsolutePath());
+                        System.out.println(commandToCheck + " is " + executable.getAbsolutePath());
                     } else {
-                        System.out.println(command + ": not found");
+                        System.out.println(commandToCheck + ": not found");
                     }
                 }
             }
 
             else {
-                String[] parts = input.split(" ");
-                File executable = findExecutable(parts[0]);
+                File executable = findExecutable(command);
 
                 if (executable != null) {
-                    ProcessBuilder pb = new ProcessBuilder(Arrays.asList(parts));
+                    ProcessBuilder pb = new ProcessBuilder(parsedTokens);
 
                     pb.directory(new File(currentDirectory));
                     pb.inheritIO();
@@ -107,7 +153,7 @@ public class Main {
                     Process process = pb.start();
                     process.waitFor();
                 } else {
-                    System.out.println(parts[0] + ": command not found");
+                    System.out.println(command + ": command not found");
                 }
             }
         }
